@@ -6,6 +6,7 @@ Use the justfile:
 
 - `just test` runs the unit tests in `Tests/GlyphkeyCoreTests`.
 - `just render <scenario> <out.png>` draws a view off screen. Scenarios are listed in `Sources/Glyphkey/Render.swift`.
+- `just demo` renders `docs/demo.gif`, the README's GIF, from the `demo` scenario in `Sources/Glyphkey/Demo.swift`.
 - `just install` builds a release, installs it to `~/Applications/Glyphkey.app`, signs it with the Apple Development identity and launches it.
 
 ## Layout

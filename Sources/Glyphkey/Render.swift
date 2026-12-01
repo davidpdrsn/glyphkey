@@ -4,10 +4,12 @@ import SwiftUI
 
 /// `Glyphkey --render <scenario> <out.png>` draws a view with fixture data in a window
 /// behind the desktop and captures it, so checking the UI doesn't disturb the screen.
-/// Scenarios: settings, settings-missing, settings-recording, caret.
+/// Scenarios: settings, settings-missing, settings-recording, caret, and demo, which
+/// writes the README's GIF frames to a directory (see Demo.swift).
 @MainActor enum Render {
     static func run(scenario: String, output: URL) {
         if scenario == "caret" { renderCaretProof(to: output) }
+        if scenario == "demo" { Demo.record(to: output) }
         NSApplication.shared.setActivationPolicy(.prohibited)
         let view: AnyView
         switch scenario {

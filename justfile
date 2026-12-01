@@ -17,6 +17,15 @@ render scenario out:
     swift build {{ sdk_flags }}
     "$(swift build --show-bin-path)/Glyphkey" --render {{ scenario }} {{ out }}
 
+# Render docs/demo.gif from the demo scenario's frames.
+demo:
+    swift build {{ sdk_flags }}
+    rm -rf .build/demo && mkdir -p .build/demo docs
+    "$(swift build --show-bin-path)/Glyphkey" --render demo .build/demo
+    ffmpeg -y -loglevel error -f concat -i .build/demo/frames.txt \
+      -vf "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none" \
+      -fps_mode vfr docs/demo.gif
+
 install:
     swift build -c release {{ sdk_flags }}
     rm -rf .build/AppIcon.iconset && mkdir -p .build/AppIcon.iconset
