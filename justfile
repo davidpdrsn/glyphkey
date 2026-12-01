@@ -21,8 +21,8 @@ install:
     swift build -c release {{ sdk_flags }}
     rm -rf .build/AppIcon.iconset && mkdir -p .build/AppIcon.iconset
     for size in 16 32 128 256 512; do \
-      "$(swift build -c release --show-bin-path)/Glyphkey" --render-icon $size .build/AppIcon.iconset/icon_${size}x${size}.png; \
-      "$(swift build -c release --show-bin-path)/Glyphkey" --render-icon $((size * 2)) .build/AppIcon.iconset/icon_${size}x${size}@2x.png; \
+      sips -z $size $size Support/AppIcon.png --out .build/AppIcon.iconset/icon_${size}x${size}.png >/dev/null; \
+      sips -z $((size * 2)) $((size * 2)) Support/AppIcon.png --out .build/AppIcon.iconset/icon_${size}x${size}@2x.png >/dev/null; \
     done
     iconutil -c icns .build/AppIcon.iconset -o .build/AppIcon.icns
     pkill -x Glyphkey || true
