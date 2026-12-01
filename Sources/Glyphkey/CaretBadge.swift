@@ -63,7 +63,14 @@ struct BadgeView: View {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.1)
         guard let element: AXUIElement = attribute(system, kAXFocusedUIElementAttribute) else {
-            log.notice("no focused element, using the mouse")
+            // Agent.app reports no focused element when its focus isn't on a control.
+            if let app: AXUIElement = attribute(system, kAXFocusedApplicationAttribute),
+               let window: AXUIElement = attribute(app, kAXFocusedWindowAttribute),
+               let frame = frame(of: window) {
+                log.notice("no focused element, using the focused window \(frame.debugDescription, privacy: .public)")
+                return .window(flipped(frame))
+            }
+            log.notice("no focused element or window, using the mouse")
             return .mouse(NSEvent.mouseLocation)
         }
         let role: String = attribute(element, kAXRoleAttribute) ?? "unknown"
