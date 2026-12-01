@@ -8,6 +8,7 @@ Use the justfile:
 - `just render <scenario> <out.png>` draws a view off screen. Scenarios are listed in `Sources/Glyphkey/Render.swift`.
 - `just demo` renders `docs/demo.gif`, the README's GIF, from the `demo` scenario in `Sources/Glyphkey/Demo.swift`.
 - `just install` builds a release, installs it to `~/Applications/Glyphkey.app`, signs it with the Apple Development identity and launches it.
+- `just probe <pid>` asks the running Glyphkey to log what that app reports to Accessibility: the focused element, the caret and the focused window's tree. Use it to see why the badge misses the caret in an app, since agents don't have the Accessibility permission.
 
 ## Layout
 

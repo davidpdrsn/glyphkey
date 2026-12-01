@@ -26,6 +26,14 @@ demo:
       -vf "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none" \
       -fps_mode vfr docs/demo.gif
 
+# Ask the running Glyphkey to log what the app with this pid reports to Accessibility,
+# then print the log. Glyphkey has the permission, so this works from any shell.
+probe pid:
+    swift build {{ sdk_flags }} >/dev/null
+    "$(swift build --show-bin-path)/Glyphkey" --probe {{ pid }}
+    sleep 1
+    /usr/bin/log show --last 10s --predicate 'subsystem == "com.davidpdrsn.glyphkey" AND category == "probe"' --info --style compact
+
 install:
     swift build -c release {{ sdk_flags }}
     rm -rf .build/AppIcon.iconset && mkdir -p .build/AppIcon.iconset

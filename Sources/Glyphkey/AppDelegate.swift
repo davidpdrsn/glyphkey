@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let controller = AppController(store: .standard())
+    private let probe = AccessibilityProbe()
     private var window: NSWindow?
     private var terminationSource: DispatchSourceSignal?
 
@@ -10,6 +11,7 @@ import SwiftUI
         NSApp.mainMenu = makeMainMenu()
         restoreSystemShortcutsOnSIGTERM()
         controller.start()
+        probe.start()
         showSettings()
     }
 

@@ -87,7 +87,7 @@ struct BadgeView: View {
 
     private static let textRoles: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
 
-    private static func caretLine(in element: AXUIElement) -> CGRect? {
+    static func caretLine(in element: AXUIElement) -> CGRect? {
         guard let selection: AXValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
         var range = CFRange()
         guard AXValueGetValue(selection, .cfRange, &range) else { return nil }
@@ -105,7 +105,7 @@ struct BadgeView: View {
         )
     }
 
-    private static func frame(of element: AXUIElement) -> CGRect? {
+    static func frame(of element: AXUIElement) -> CGRect? {
         guard let position: AXValue = attribute(element, kAXPositionAttribute),
               let size: AXValue = attribute(element, kAXSizeAttribute) else { return nil }
         var origin = CGPoint.zero
@@ -114,7 +114,7 @@ struct BadgeView: View {
         return CGRect(origin: origin, size: extent)
     }
 
-    private static func attribute<T>(_ element: AXUIElement, _ name: String) -> T? {
+    static func attribute<T>(_ element: AXUIElement, _ name: String) -> T? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
         return value as? T
