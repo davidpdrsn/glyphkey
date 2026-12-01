@@ -59,7 +59,7 @@ import SwiftUI
                 ? textView.accessibilityFrame(for: NSRange(location: item.caret, length: 0))
                 : located(in: textView, at: item.caret)
             guard let line else { continue }
-            let origin = window.convertPoint(fromScreen: CaretBadge.origin(below: line))
+            let origin = window.convertPoint(fromScreen: CaretBadge.origin(for: .below(line)))
             let badge = NSHostingView(rootView: BadgeView())
             badge.frame = NSRect(origin: origin, size: BadgeView.size)
             root.addSubview(badge)

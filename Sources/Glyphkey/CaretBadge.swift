@@ -24,7 +24,7 @@ private let log = Logger(subsystem: "com.davidpdrsn.glyphkey", category: "caret"
     }()
 
     func show() {
-        panel.setFrameOrigin(Self.origin(below: Caret.screenRect()))
+        panel.setFrameOrigin(Self.origin(for: Caret.anchor()))
         panel.orderFrontRegardless()
     }
 
@@ -32,10 +32,14 @@ private let log = Logger(subsystem: "com.davidpdrsn.glyphkey", category: "caret"
         panel.orderOut(nil)
     }
 
-    /// Under the caret's line, so the badge doesn't cover the text being written.
-    /// In Cocoa screen coordinates.
-    static func origin(below caretLine: NSRect) -> NSPoint {
-        NSPoint(x: caretLine.minX, y: caretLine.minY - BadgeView.size.height - 4)
+    /// In Cocoa screen coordinates, on the screen the anchor is on.
+    static func origin(for anchor: BadgeAnchor) -> NSPoint {
+        let point = switch anchor {
+        case .below(let rect), .window(let rect): NSPoint(x: rect.midX, y: rect.midY)
+        case .mouse(let point): point
+        }
+        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
+        return BadgePlacement.origin(for: anchor, size: BadgeView.size, screen: screen?.visibleFrame ?? .infinite)
     }
 }
 
@@ -54,24 +58,34 @@ struct BadgeView: View {
 /// Finds the caret of the focused element through the Accessibility API. Falls back to
 /// the element's frame, then to the mouse, since many apps don't report text bounds.
 @MainActor enum Caret {
-    /// In Cocoa screen coordinates, origin at the bottom left.
-    static func screenRect() -> NSRect {
+    /// Where the badge goes for the focused element.
+    static func anchor() -> BadgeAnchor {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.1)
-        if let element: AXUIElement = attribute(system, kAXFocusedUIElementAttribute) {
-            if let caret = caretLine(in: element) {
-                log.debug("caret line: \(caret.debugDescription, privacy: .public)")
-                return flipped(caret)
-            }
-            if let frame = frame(of: element) {
-                log.debug("no caret, using the focused element: \(frame.debugDescription, privacy: .public)")
-                return flipped(frame)
-            }
+        guard let element: AXUIElement = attribute(system, kAXFocusedUIElementAttribute) else {
+            log.notice("no focused element, using the mouse")
+            return .mouse(NSEvent.mouseLocation)
         }
-        log.debug("no focused element, using the mouse")
-        let mouse = NSEvent.mouseLocation
-        return NSRect(x: mouse.x, y: mouse.y, width: 0, height: 0)
+        let role: String = attribute(element, kAXRoleAttribute) ?? "unknown"
+        if let caret = caretLine(in: element) {
+            log.notice("\(role, privacy: .public): caret line \(caret.debugDescription, privacy: .public)")
+            return .below(flipped(caret))
+        }
+        if textRoles.contains(role), let frame = frame(of: element) {
+            log.notice("\(role, privacy: .public): no caret, using the field \(frame.debugDescription, privacy: .public)")
+            return .below(flipped(frame))
+        }
+        // Apps without text accessibility, such as GPUI apps, report the window itself.
+        let window: AXUIElement? = role == kAXWindowRole ? element : attribute(element, kAXWindowAttribute)
+        if let window, let frame = frame(of: window) {
+            log.notice("\(role, privacy: .public): no text field, using the window \(frame.debugDescription, privacy: .public)")
+            return .window(flipped(frame))
+        }
+        log.notice("\(role, privacy: .public): no caret, field or window, using the mouse")
+        return .mouse(NSEvent.mouseLocation)
     }
+
+    private static let textRoles: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole]
 
     private static func caretLine(in element: AXUIElement) -> CGRect? {
         guard let selection: AXValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
