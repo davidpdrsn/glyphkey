@@ -1,4 +1,5 @@
 import AppKit
+import GlyphkeyCore
 import SwiftUI
 import os
 
@@ -22,15 +23,19 @@ private let log = Logger(subsystem: "com.davidpdrsn.glyphkey", category: "caret"
         return panel
     }()
 
-    /// Puts the badge under the caret's line, so it doesn't cover the text being written.
     func show() {
-        let anchor = Caret.screenRect()
-        panel.setFrameOrigin(NSPoint(x: anchor.minX, y: anchor.minY - BadgeView.size.height - 4))
+        panel.setFrameOrigin(Self.origin(below: Caret.screenRect()))
         panel.orderFrontRegardless()
     }
 
     func hide() {
         panel.orderOut(nil)
+    }
+
+    /// Under the caret's line, so the badge doesn't cover the text being written.
+    /// In Cocoa screen coordinates.
+    static func origin(below caretLine: NSRect) -> NSPoint {
+        NSPoint(x: caretLine.minX, y: caretLine.minY - BadgeView.size.height - 4)
     }
 }
 
@@ -46,66 +51,44 @@ struct BadgeView: View {
     }
 }
 
-/// Finds the caret through the Accessibility API. Falls back to the focused element,
-/// then to the mouse, since many apps don't report the caret.
+/// Finds the caret of the focused element through the Accessibility API. Falls back to
+/// the element's frame, then to the mouse, since many apps don't report text bounds.
 @MainActor enum Caret {
     /// In Cocoa screen coordinates, origin at the bottom left.
     static func screenRect() -> NSRect {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.1)
         if let element: AXUIElement = attribute(system, kAXFocusedUIElementAttribute) {
-            if let rect = caretRect(in: element) ?? frame(of: element) { return flipped(rect) }
+            if let caret = caretLine(in: element) {
+                log.debug("caret line: \(caret.debugDescription, privacy: .public)")
+                return flipped(caret)
+            }
+            if let frame = frame(of: element) {
+                log.debug("no caret, using the focused element: \(frame.debugDescription, privacy: .public)")
+                return flipped(frame)
+            }
         }
         log.debug("no focused element, using the mouse")
         let mouse = NSEvent.mouseLocation
         return NSRect(x: mouse.x, y: mouse.y, width: 0, height: 0)
     }
 
-    /// The caret as a zero-width rect as tall as its line. Many apps give an empty
-    /// selection no height, so this measures a character next to the caret instead.
-    private static func caretRect(in element: AXUIElement) -> CGRect? {
-        guard let rangeValue: AXValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
+    private static func caretLine(in element: AXUIElement) -> CGRect? {
+        guard let selection: AXValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
         var range = CFRange()
-        guard AXValueGetValue(rangeValue, .cfRange, &range) else { return nil }
-
-        if let caret = bounds(of: range, in: element) {
-            log.debug("caret from selection: \(caret.debugDescription, privacy: .public)")
-            return CGRect(x: caret.minX, y: caret.minY, width: 0, height: caret.height)
-        }
-        if let next = bounds(of: CFRange(location: range.location, length: 1), in: element) {
-            log.debug("caret from next character: \(next.debugDescription, privacy: .public)")
-            return CGRect(x: next.minX, y: next.minY, width: 0, height: next.height)
-        }
-        // The character before a caret at the start of a line is the newline, which sits on
-        // the line above.
-        let previous = CFRange(location: range.location - 1, length: 1)
-        if range.location > 0, string(in: previous, of: element) != "\n",
-           let rect = bounds(of: previous, in: element) {
-            log.debug("caret from previous character: \(rect.debugDescription, privacy: .public)")
-            return CGRect(x: rect.maxX, y: rect.minY, width: 0, height: rect.height)
-        }
-        log.debug("no caret bounds")
-        return nil
-    }
-
-    /// The bounds of a range, or nil when the app reports none or a rect without height.
-    private static func bounds(of range: CFRange, in element: AXUIElement) -> CGRect? {
-        var range = range
-        guard let rangeValue = AXValueCreate(.cfRange, &range) else { return nil }
-        var value: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString, rangeValue, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        var rect = CGRect.zero
-        guard AXValueGetValue(value as! AXValue, .cgRect, &rect), rect.height >= 4 else { return nil }
-        return rect
-    }
-
-    private static func string(in range: CFRange, of element: AXUIElement) -> String? {
-        var range = range
-        guard let rangeValue = AXValueCreate(.cfRange, &range) else { return nil }
-        var value: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString, rangeValue, &value) == .success else { return nil }
-        return value as? String
+        guard AXValueGetValue(selection, .cfRange, &range) else { return nil }
+        return CaretLocator.caretLine(
+            at: range.location,
+            characterBounds: { location in
+                guard let value = parameterized(element, kAXBoundsForRangeParameterizedAttribute, CFRange(location: location, length: 1)),
+                      CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+                var rect = CGRect.zero
+                return AXValueGetValue(value as! AXValue, .cgRect, &rect) ? rect : nil
+            },
+            character: { location in
+                parameterized(element, kAXStringForRangeParameterizedAttribute, CFRange(location: location, length: 1)) as? String
+            }
+        )
     }
 
     private static func frame(of element: AXUIElement) -> CGRect? {
@@ -121,6 +104,14 @@ struct BadgeView: View {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
         return value as? T
+    }
+
+    private static func parameterized(_ element: AXUIElement, _ name: String, _ range: CFRange) -> CFTypeRef? {
+        var range = range
+        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
+        var value: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element, name as CFString, parameter, &value) == .success else { return nil }
+        return value
     }
 
     /// Accessibility uses top-left screen coordinates, Cocoa bottom-left.
