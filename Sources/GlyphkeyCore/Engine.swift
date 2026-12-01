@@ -34,6 +34,7 @@ public enum InputEvent: Equatable, Sendable {
     case modifiersChanged(Set<Modifier>)
     case keyDown(KeyPress)
     case keyUp(keyCode: UInt16)
+    case mouseDown
 }
 
 public enum Disposition: Equatable, Sendable {
@@ -41,6 +42,9 @@ public enum Disposition: Equatable, Sendable {
     case pass
     /// Drop the event so no app sees it.
     case swallow
+    /// Hold the event back until the effects have reached the focused app, then let it
+    /// through. A click must wait for the deletes, or they would land where it moves the caret.
+    case passAfterEffects
 }
 
 public enum Effect: Equatable, Sendable {
@@ -61,7 +65,7 @@ public struct Reaction: Equatable, Sendable {
     }
 }
 
-/// Decides what every keyboard event does. It has no side effects: the app carries out
+/// Decides what every keyboard and mouse event does. It has no side effects: the app carries out
 /// the effects it returns.
 public struct Engine: Sendable {
     public enum Mode: Equatable, Sendable {
@@ -122,6 +126,20 @@ public struct Engine: Sendable {
             return reaction
         case .modifiersChanged(let modifiers):
             return handleModifiersChanged(modifiers)
+        case .mouseDown:
+            return handleMouseDown()
+        }
+    }
+
+    /// A click moves the caret or focus, so the combo would go somewhere else. Cancel.
+    private mutating func handleMouseDown() -> Reaction {
+        switch mode {
+        case .idle, .recordingTrigger:
+            return Reaction(.pass)
+        case .capturing(let capture):
+            mode = .idle
+            guard let edit = TextEdit.from(capture.written, to: "") else { return Reaction(.pass, [.captureEnded]) }
+            return Reaction(.passAfterEffects, [.edit(edit), .captureEnded])
         }
     }
 

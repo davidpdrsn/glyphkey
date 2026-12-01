@@ -1,8 +1,8 @@
 import AppKit
 import GlyphkeyCore
 
-/// Sees every key event in the login session before any app does, and drops the ones the
-/// handler swallows. Needs the Accessibility permission.
+/// Sees every key event and mouse click in the login session before any app does, and
+/// drops or holds back the ones the handler says to. Needs the Accessibility permission.
 @MainActor final class KeyboardTap {
     typealias Handler = @MainActor (InputEvent) -> Disposition
 
@@ -19,7 +19,7 @@ import GlyphkeyCore
 
     /// Returns false when macOS refuses the tap, which it does without the permission.
     func start() -> Bool {
-        let types: [CGEventType] = [.keyDown, .keyUp, .flagsChanged]
+        let types: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         guard let port = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -29,7 +29,18 @@ import GlyphkeyCore
             callback: { _, type, event, refcon in
                 let tap = Unmanaged<KeyboardTap>.fromOpaque(refcon!).takeUnretainedValue()
                 let disposition = MainActor.assumeIsolated { tap.process(type, event) }
-                return disposition == .pass ? Unmanaged.passUnretained(event) : nil
+                switch disposition {
+                case .pass:
+                    return Unmanaged.passUnretained(event)
+                case .swallow:
+                    return nil
+                case .passAfterEffects:
+                    // The handler has posted its events. Post this one after them.
+                    guard let copy = event.copy() else { return Unmanaged.passUnretained(event) }
+                    copy.setIntegerValueField(.eventSourceUserData, value: TextTyper.marker)
+                    copy.post(tap: .cgSessionEventTap)
+                    return nil
+                }
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else { return false }
@@ -61,6 +72,8 @@ import GlyphkeyCore
             return handler(.keyDown(press))
         case .keyUp:
             return handler(.keyUp(keyCode: UInt16(event.getIntegerValueField(.keyboardEventKeycode))))
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            return handler(.mouseDown)
         default:
             return .pass
         }

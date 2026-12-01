@@ -140,4 +140,22 @@ private func liveEngine() -> Engine {
         #expect(engine.trigger == .standard)
         #expect(engine.mode == .idle)
     }
+
+    @Test func clickCancels() {
+        var engine = liveEngine()
+        #expect(engine.handle(.mouseDown) == Reaction(.pass, [.captureEnded]))
+        #expect(engine.mode == .idle)
+    }
+
+    @Test func clickDeletesWrittenModifiersBeforeItLandsAndCancels() {
+        var engine = liveEngine()
+        _ = engine.handle(.modifiersChanged([.command]))
+        #expect(engine.handle(.mouseDown) == Reaction(.passAfterEffects, [.edit(TextEdit(deleteCount: 1, insert: "")), .captureEnded]))
+        #expect(engine.mode == .idle)
+    }
+
+    @Test func clickPassesWhileIdle() {
+        var engine = Engine(trigger: .standard)
+        #expect(engine.handle(.mouseDown) == Reaction(.pass))
+    }
 }
