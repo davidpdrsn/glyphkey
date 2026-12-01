@@ -63,7 +63,7 @@ struct BadgeView: View {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.1)
         guard let element: AXUIElement = attribute(system, kAXFocusedUIElementAttribute) else {
-            // Agent.app reports no focused element when its focus isn't on a control.
+            // Apps that don't expose their controls to Accessibility report no focused element.
             if let app: AXUIElement = attribute(system, kAXFocusedApplicationAttribute),
                let window: AXUIElement = attribute(app, kAXFocusedWindowAttribute),
                let frame = frame(of: window) {
@@ -82,7 +82,7 @@ struct BadgeView: View {
             log.notice("\(role, privacy: .public): no caret, using the field \(frame.debugDescription, privacy: .public)")
             return .below(flipped(frame))
         }
-        // Apps without text accessibility, such as GPUI apps, report the window itself.
+        // Apps that don't expose their text fields to Accessibility report the window itself.
         let window: AXUIElement? = role == kAXWindowRole ? element : attribute(element, kAXWindowAttribute)
         if let window, let frame = frame(of: window) {
             log.notice("\(role, privacy: .public): no text field, using the window \(frame.debugDescription, privacy: .public)")
